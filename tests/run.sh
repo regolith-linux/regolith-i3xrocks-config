@@ -9,6 +9,7 @@ export BASH_ENV="$SCRIPT_DIR/fixtures/offline/bash-env"
 for test in "$SCRIPT_DIR"/*_test.sh; do
     case "${test##*/}" in
         net-traffic_test.sh | nm-vpn_test.sh | memory_test.sh) umockdev-run -- bash "$test" ;;
+        keyboard-layout_test.sh) dbus-run-session -- bash "$test" ;;
         *) bash "$test" ;;
     esac
 done

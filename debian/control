@@ -4,7 +4,10 @@ Priority: optional
 Maintainer: Ken Gilmer <kgilmer@gmail.com>
 Build-Depends: debhelper-compat (= 11),
     bc,
+    dbus <!nocheck>,
+    libglib2.0-bin <!nocheck>,
     python3 <!nocheck>,
+    python3-dbusmock <!nocheck>,
     silversearcher-ag,
     umockdev
 Standards-Version: 4.1.2
