@@ -1,1 +1,2 @@
 conf.d/01_setup /usr/share/i3xrocks/conf.d
+scripts/audio-follow /usr/share/i3xrocks/scripts
