@@ -27,3 +27,29 @@ echo "${OUTPUT}" | grep -q -F '4/2</span>'
 if LC_ALL=C grep -rnI -E "$(printf '\357[\224-\264][\200-\277]|\357\265[\200-\206]')" ../scripts; then
     exit 1
 fi
+
+# Without apt-get (Fedora), the blocklet shows "Reboot Required" when dnf's
+# needs-restarting says a reboot is needed, and the count when it says none is
+# or fails. It must not let dnf reach the user's bus (see the dnf fixture).
+if [ ! -f /var/run/reboot-required ]; then
+    NO_APT_GET=$(mktemp -d)
+    for tool in cut env tr; do
+        ln -s "$(command -v "${tool}")" "${NO_APT_GET}/${tool}"
+    done
+    run_without_apt_get() {
+        button=1 NEEDS_RESTARTING=$1 DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent \
+            PATH="$(pwd)/fixtures/updates-dnf-reboot:${NO_APT_GET}" ../scripts/updates
+    }
+    REBOOT=$(run_without_apt_get reboot)
+    NO_REBOOT=$(run_without_apt_get none)
+    DNF_ERROR=$(run_without_apt_get error)
+    rm -rf "${NO_APT_GET}"
+    echo "${REBOOT}" | grep -q -F 'Reboot Required</span>'
+    echo "${REBOOT}" | grep -q -F 'i3-msg called with -q exec /usr/bin/gnome-session-quit --reboot'
+    for OUTPUT in "${NO_REBOOT}" "${DNF_ERROR}"; do
+        echo "${OUTPUT}" | grep -q -F '2/1</span>'
+        if echo "${OUTPUT}" | grep -q -F 'Reboot Required'; then
+            exit 1
+        fi
+    done
+fi
