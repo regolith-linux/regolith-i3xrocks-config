@@ -1,0 +1,3 @@
+#!/bin/sh
+# GNOME Software is installed (the blocklet only looks it up)
+exit 0
