@@ -8,18 +8,90 @@ VALUE_FONT=${font:-$(xrescat i3xrocks.value.font)}
 PANGO_START="<span color=\"${VALUE_COLOR}\" font_desc=\"${VALUE_FONT}\">"
 PANGO_END="</span>"
 
-# use org.gnome.desktop.input-sources sources as it holds the list of available
-# keyboard layouts and is what is referenced by the current keyboard index.
-# The string from gsettings is in the form [('xkb', 'layoutname'), .....
-# Parse the string into an array for further processing.
-SOURCES=($(gsettings get org.gnome.desktop.input-sources sources | tr ' ' '\n'))
+# org.gnome.desktop.input-sources sources holds the configured input sources,
+# in the form [('xkb', 'us'), ('xkb', 'de+neo'), ('ibus', 'mozc-jp')]. The
+# block shows the id (second field) of the active one.
+#
+# gnome-flashback switches input sources in a Regolith X11 session and is the
+# one that knows which source is active. The current key is deprecated: only
+# Ubuntu's gnome-flashback still writes it, so on Debian and Fedora it stays
+# at 0 whichever source is active. Ask gnome-flashback first, then fall back
+# to the most recently used source, the current key and the first source.
 
-# org.gnome.desktop.input-sources current -  holds index of currently active layout
-# The name of the keyboard layout is the second element of each index.
-(( KBD_INDEX = `gsettings get org.gnome.desktop.input-sources current | cut -d' ' -f2` * 2 + 1 ))
+# A string as GVariant prints it: single quotes, or double quotes when the
+# string contains a single quote; backslash escapes inside.
+GV_STRING="('([^'\\\\]|\\\\.)*'|\"([^\"\\\\]|\\\\.)*\")"
 
-# get the keyboard layout name, discarding surrounding text
-KBD=`echo ${SOURCES[KBD_INDEX]} | sed -u -r "s,'([^']+).*,\1,"`
+# Print "type:id" for each entry of an a(ss) input-sources key, one per line.
+source_list() {
+    gsettings get org.gnome.desktop.input-sources "$1" |
+        grep -oE "\('[^']*', '[^']*'\)" |
+        sed -E "s|\('([^']*)', '([^']*)'\)|\1:\2|"
+}
+
+# Succeed if "type:id" is one of SOURCES.
+configured() {
+    local source
+    for source in "${SOURCES[@]}"; do
+        [[ "$source" == "$1" ]] && return 0
+    done
+    return 1
+}
+
+# Print the entry of SOURCES that gnome-flashback reports as active.
+flashback_source() {
+    local reply entries active layout variant
+    reply=$(gdbus call --session --timeout 1 \
+        --dest org.gnome.Flashback.InputSources \
+        --object-path /org/gnome/Flashback/InputSources \
+        --method org.gnome.Flashback.InputSources.GetInputSources 2>/dev/null) || return
+    # The reply starts with the sources as (index, short name, display name,
+    # active); keep "index active" of each.
+    mapfile -t entries < <(grep -oE "\((uint32 )?[0-9]+, ${GV_STRING}, ${GV_STRING}, (true|false)\)" <<< "$reply" |
+        sed -E 's/^\((uint32 )?([0-9]+), .*, (true|false)\)$/\2 \3/')
+    active=$(printf '%s\n' "${entries[@]}" | awk '$2 == "true" { print $1; exit }')
+    [[ -n "$active" ]] || return
+    # gnome-flashback numbers the sources it could load. When it loaded all
+    # of them, its index is the position in SOURCES.
+    if [[ ${#entries[@]} -eq ${#SOURCES[@]} ]]; then
+        (( active < ${#SOURCES[@]} )) && echo "${SOURCES[active]}"
+        return
+    fi
+    # Otherwise find the active keyboard layout among the xkb sources.
+    layout=$(sed -nE "s/.*'layout': <'([^']*)'>.*/\1/p" <<< "$reply")
+    variant=$(sed -nE "s/.*'layout-variant': <'([^']*)'>.*/\1/p" <<< "$reply")
+    [[ -n "$layout" ]] || return
+    configured "xkb:${layout}${variant:++$variant}" && echo "xkb:${layout}${variant:++$variant}"
+}
+
+mapfile -t SOURCES < <(source_list sources)
+
+if [[ ${#SOURCES[@]} -gt 0 ]]; then
+    ACTIVE=$(flashback_source)
+    if [[ -z "$ACTIVE" ]]; then
+        # mru-sources lists the most recently used source first.
+        while read -r SOURCE; do
+            if configured "$SOURCE"; then
+                ACTIVE=$SOURCE
+                break
+            fi
+        done < <(source_list mru-sources)
+    fi
+    if [[ -z "$ACTIVE" ]]; then
+        CURRENT=$(gsettings get org.gnome.desktop.input-sources current | awk '{ print $NF }')
+        if [[ "$CURRENT" =~ ^[0-9]+$ ]] && (( CURRENT < ${#SOURCES[@]} )); then
+            ACTIVE=${SOURCES[CURRENT]}
+        fi
+    fi
+    ACTIVE=${ACTIVE:-${SOURCES[0]}}
+    KBD=${ACTIVE#*:}
+else
+    # No input sources configured (GNOME then uses the system layout): keep
+    # what the block showed before.
+    SOURCES=($(gsettings get org.gnome.desktop.input-sources sources | tr ' ' '\n'))
+    (( KBD_INDEX = `gsettings get org.gnome.desktop.input-sources current | cut -d' ' -f2` * 2 + 1 ))
+    KBD=`echo ${SOURCES[KBD_INDEX]} | sed -u -r "s,'([^']+).*,\1,"`
+fi
 
 echo "${PANGO_START}${KBD}${PANGO_END}"
 

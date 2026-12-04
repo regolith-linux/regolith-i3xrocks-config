@@ -1,0 +1,19 @@
+#!/bin/bash
+# Answers "gsettings get org.gnome.desktop.input-sources KEY" from
+# TEST_SOURCES, TEST_MRU_SOURCES and TEST_CURRENT, printed as gsettings does.
+set -euo pipefail
+[ "$1 $2" = "get org.gnome.desktop.input-sources" ]
+case "$3" in
+sources) value=${TEST_SOURCES:-} ;;
+mru-sources) value=${TEST_MRU_SOURCES:-} ;;
+current)
+    echo "uint32 ${TEST_CURRENT:-0}"
+    exit 0
+    ;;
+*) exit 1 ;;
+esac
+if [ -n "$value" ]; then
+    echo "[$value]"
+else
+    echo "@a(ss) []"
+fi
