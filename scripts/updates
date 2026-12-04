@@ -3,7 +3,9 @@
 # or use the apt-check utility to display the number of pending package updates
 
 # Without apt-check (Debian has no update-notifier-common) it counts what
-# apt-get would upgrade, and the upgrades from a -security suite.
+# apt-get would upgrade, and the upgrades from a -security suite. Without
+# apt-get (Fedora) it counts the upgrades dnf knows of, and those named by
+# security advisories.
 
 # > Xresources
 # i3xrocks.updates.checkcmd : command to run to get the number of updates should return in format '<total_updates>;<security_updates>'
@@ -23,10 +25,25 @@ apt_get_check() {
              END { printf "%d;%d\n", total, security }'
 }
 
+# Prints the number of packages that upgrade an installed one, from the
+# metadata dnf has cached (its makecache timer refreshes it): like apt-get
+# above, it needs no root and downloads nothing. Arguments narrow the query.
+dnf_count() {
+    LC_ALL=C dnf -q -C repoquery --upgrades --latest-limit=1 "$@" 2>/dev/null |
+        awk 'NF && !seen[$0]++ { n++ } END { print n + 0 }'
+}
+
+# Prints '<total_updates>;<security_updates>' from dnf's cached metadata
+dnf_check() {
+    printf '%d;%d\n' "$(dnf_count)" "$(dnf_count --security)"
+}
+
 if [ -x "$APT_CHECK" ]; then
     DEFAULT_CHECK_CMD="$APT_CHECK 2>&1"
-else
+elif command -v apt-get >/dev/null || ! command -v dnf >/dev/null; then
     DEFAULT_CHECK_CMD=apt_get_check
+else
+    DEFAULT_CHECK_CMD=dnf_check
 fi
 
 CHECK_CMD=$(xrescat i3xrocks.updates.checkcmd "$DEFAULT_CHECK_CMD")
@@ -60,7 +77,13 @@ then
     LABEL_ICON=${icon:-$(xrescat i3xrocks.label.updates.reboot  )}
     OUTPUT="<span font_desc=\"${VALUE_FONT}\" color=\"${LABEL_COLOR}\">$LABEL_ICON</span> <span font_desc=\"${VALUE_FONT}\" color=\"${VALUE_COLOR}\">Reboot Required</span>"
 else
-    ACTION=$(xrescat i3xrocks.action.updates "update-manager")
+    # Ubuntu's Software Updater, else GNOME Software's updates page (Fedora)
+    if command -v update-manager >/dev/null || ! command -v gnome-software >/dev/null; then
+        DEFAULT_ACTION=update-manager
+    else
+        DEFAULT_ACTION="gnome-software --mode=updates"
+    fi
+    ACTION=$(xrescat i3xrocks.action.updates "$DEFAULT_ACTION")
     OUTPUT="<span font_desc=\"${VALUE_FONT}\" color=\"${LABEL_COLOR}\">$LABEL_ICON</span> <span font_desc=\"${VALUE_FONT}\" color=\"${VALUE_COLOR}\">$TOTAL_UPDATES/$SECURITY_UPDATES</span>"
 fi
 

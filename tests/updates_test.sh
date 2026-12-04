@@ -22,6 +22,20 @@ fi
 OUTPUT=$(apt_check=/nonexistent PATH="$(pwd)/fixtures/updates-apt-get:${PATH}" ../scripts/updates)
 echo "${OUTPUT}" | grep -q -F '4/2</span>'
 
+# Without apt-check and apt-get (Fedora), the default check counts the
+# upgrades in dnf's cached metadata, and those named by security advisories;
+# a click opens GNOME Software's updates page when there is no update-manager
+NO_APT=$(mktemp -d)
+trap 'rm -rf "${NO_APT}"' EXIT
+for tool in awk cut tr; do
+    ln -s "$(command -v "${tool}")" "${NO_APT}/${tool}"
+done
+OUTPUT=$(button=1 apt_check=/nonexistent PATH="$(pwd)/fixtures/updates-dnf:${NO_APT}" ../scripts/updates)
+if [ ! -f /var/run/reboot-required ]; then
+    echo "${OUTPUT}" | grep -q -F '4/2</span>'
+    echo "${OUTPUT}" | grep -q -F 'i3-msg called with -q exec gnome-software --mode=updates'
+fi
+
 # Nerd Fonts 3 dropped the legacy Material Design range (U+F500-U+FD46),
 # so no blocklet may use it.
 if LC_ALL=C grep -rnI -E "$(printf '\357[\224-\264][\200-\277]|\357\265[\200-\206]')" ../scripts; then
