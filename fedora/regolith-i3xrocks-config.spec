@@ -17,7 +17,10 @@ BuildRequires:  python3
 BuildRequires:  bc
 BuildRequires:  nmap-ncat
 BuildRequires:  perl-generators
+BuildRequires:  dbus-daemon
+BuildRequires:  glib2
 BuildRequires:  python3-devel
+BuildRequires:  python3-dbusmock
 BuildRequires:  the_silver_searcher
 BuildRequires:  umockdev
 
@@ -341,5 +344,5 @@ make -f fedora/Makefile check
 /usr/share/i3xrocks/scripts/updates
 
 %changelog
-* Fri Nov 20 2026 Joseph Moon <joemoonmeta@meta.com> - 6.0.1-1
+* Thu Dec 03 2026 Joseph Moon <joemoonmeta@meta.com> - 6.0.1-1
 - Initial Fedora packaging generated from debian/ (Regolith Fedora POC)
