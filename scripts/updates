@@ -70,7 +70,24 @@ VALUE_FONT=${font:-$(xrescat i3xrocks.value.font "Source Code Pro Medium 13")}
 VALUE_COLOR=${color:-$(xrescat i3xrocks.value.color "#D8DEE9")}
 BUTTON=${button:-}
 
-if [ -f /var/run/reboot-required ]
+# Debian and Ubuntu packages flag a pending reboot with
+# /var/run/reboot-required. Without apt-get (Fedora), ask dnf: needs-restarting
+# exits 1 and says "Reboot is required" when the kernel or a core library or
+# service was updated since boot. With the repositories left out it reads only
+# the local package database: no root, no download, no metadata cache. With no
+# user bus to reach, dnf takes the boot time from the system instead of from
+# the user's service manager, which starts again at every login.
+reboot_required() {
+    [ -f /var/run/reboot-required ] && return 0
+    command -v apt-get >/dev/null && return 1
+    command -v dnf >/dev/null || return 1
+    local output rc=0
+    output=$(env -u DBUS_SESSION_BUS_ADDRESS -u XDG_RUNTIME_DIR LC_ALL=C \
+        dnf -q --disablerepo='*' needs-restarting -r 2>/dev/null) || rc=$?
+    [ "$rc" -eq 1 ] && [[ $output == *'Reboot is required'* ]]
+}
+
+if reboot_required
 then
     REBOOT_REQUIRED="true"
     ACTION=$(xrescat i3-wm.program.reboot "/usr/bin/gnome-session-quit --reboot")

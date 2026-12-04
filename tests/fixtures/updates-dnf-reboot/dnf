@@ -1,0 +1,25 @@
+#!/bin/bash
+# dnf needs-restarting -r on a system where NEEDS_RESTARTING is reboot (a core
+# package was updated since boot), none, or error (dnf fails). Only queries
+# that leave the repositories out are answered: the blocklet must read nothing
+# but the local package database. Run as a user with a user bus, dnf takes the
+# start of the user's service manager for the boot time, and that restarts at
+# every login: answer "none" then, as dnf does after logging in again.
+args=" $* "
+[[ $args == *" needs-restarting "* && $args == *" --disablerepo=* "* ]] || exit 2
+state=${NEEDS_RESTARTING:-none}
+if [ -n "${DBUS_SESSION_BUS_ADDRESS-}" ] || [ -n "${XDG_RUNTIME_DIR-}" ]; then
+    [ "$state" = reboot ] && state=none
+fi
+case "$state" in
+    reboot)
+        printf 'Core libraries or services have been updated since boot-up:\n  * glibc\n\n'
+        printf 'Reboot is required to fully utilize these updates.\n'
+        exit 1 ;;
+    none)
+        printf 'No core libraries or services have been updated since boot-up.\n'
+        printf 'Reboot should not be necessary.\n' ;;
+    *)
+        echo 'Error: failed to load the system state' >&2
+        exit 1 ;;
+esac
