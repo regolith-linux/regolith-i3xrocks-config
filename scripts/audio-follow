@@ -1,0 +1,380 @@
+#!/bin/bash
+
+# Keep a persistent audio block in step with the sound server.
+#
+# GNU GENERAL PUBLIC LICENSE
+#    Version 3, 29 June 2007
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+# Usage: audio-follow sink|source EXPLICIT_ALSA BLOCKLET [ARGS...]
+#
+# i3xrocks starts an interval=persist block once, shows every line it prints
+# and writes the button of each click to its standard input. Every update and
+# every click runs BLOCKLET once with ARGS, as an interval block would, so the
+# output and the click actions remain those of the blocklet.
+#
+# While a PulseAudio server (or PipeWire's) answers, `pactl subscribe` reports
+# the changes and nothing is polled. With an explicit ALSA mixer, or while no
+# server answers, the block is refreshed every $fallback_interval seconds, and
+# in the latter case the server is looked for in the background: every quarter
+# second for a while after it went away (or the block started), then every
+# second.
+#
+# A subscription only counts once it has reported something: a short-lived
+# connection of our own shows up in it as a new client. The state is read
+# after that, and read again until two reads in a row agree, so a change made
+# while the block was (re)connecting is shown too. Meanwhile `pw-metadata -m`
+# watches the default device that WirePlumber selects, which the Pulse layer
+# does not always report as a change.
+#
+# The block ends, with everything it started, once the bar closes its standard
+# input or on SIGTERM, SIGINT or SIGHUP; bars stop their status command with
+# SIGTERM to its whole process group.
+
+if [ "$#" -lt 3 ] || [[ ! "$1" =~ ^(sink|source)$ ]] || [[ ! "$2" =~ ^(true|false)$ ]]; then
+    echo "usage: ${0##*/} sink|source true|false BLOCKLET [ARGS...]" >&2
+    exit 2
+fi
+FACILITY=$1
+EXPLICIT_ALSA=$2
+BLOCKLET=$3
+shift 3
+ARGS=("$@")
+export LC_ALL=C
+
+FALLBACK_INTERVAL=${fallback_interval:-5}
+[[ "$FALLBACK_INTERVAL" =~ ^[1-9][0-9]*$ ]] || FALLBACK_INTERVAL=5
+# Times in microseconds.
+FALLBACK_INTERVAL=$((FALLBACK_INTERVAL * 1000000))
+TICK=1000000
+GRACE=1000000
+# A read that hung is tried again this much later.
+RETRY=250000
+# A newer change restarts a refresh still running, which may have read the
+# state before it; but no more than this many times in a row.
+RESTARTS=3
+# At most this many reads for two in a row to agree.
+CONFIRM_READS=5
+# A new subscription has this many quarter-second chances to report something,
+# each after a connection of our own, before it is given up and made again.
+PROBES=20
+FOLLOW_SERVER=true
+if "$EXPLICIT_ALSA" || ! command -v pactl > /dev/null; then
+    FOLLOW_SERVER=false
+fi
+
+# Descriptors inherited from the bar belong to other blocks: holding them would
+# keep those blocks from noticing that the bar has gone.
+for fd in /proc/self/fd/*; do
+    fd=${fd##*/}
+    if [[ "$fd" =~ ^[0-9]+$ ]] && [ "$fd" -gt 2 ] && [ "$fd" -lt 255 ]; then
+        exec {fd}>&-
+    fi
+done
+
+now() {
+    NOW=${EPOCHREALTIME/[.,]/}
+}
+
+# The blocklet prints the block's line straight to the bar. A click runs it to
+# completion, as it would for an interval block.
+click() {
+    stop_refresh
+    BLOCK_INTERVAL='' BLOCK_BUTTON=$1 "$BLOCKLET" "${ARGS[@]}" < /dev/null
+}
+
+# A refresh runs in the background, so that clicks and the server's events are
+# still taken meanwhile; it queues "refreshed PID STATUS" once done. Each read
+# is shown as soon as it is made. With "confirm" it reads again until two reads
+# in a row agree. A read that hangs, as a client caught by a server going away
+# can, is given up (status 124 or 137).
+start_refresh() {
+    local confirm=$1
+    {
+        child=''
+        # A signal can come before a new child's PID is noted: then it is $!,
+        # once that is no longer the PID this subshell inherited.
+        inherited=$!
+        trap 'kill "$child" 2> /dev/null; [ "$!" = "$inherited" ] || kill "$!" 2> /dev/null; wait; exit 0' TERM
+        previous=''
+        reads=0
+        while :; do
+            exec {result}< <(BLOCK_INTERVAL='' BLOCK_BUTTON='' exec timeout -k 1 3 "$BLOCKLET" "${ARGS[@]}" < /dev/null)
+            child=$!
+            wait "$child"
+            status=$?
+            child=''
+            mapfile -t -u "$result" lines
+            exec {result}<&-
+            if [ "${#lines[@]}" -gt 0 ]; then
+                printf '%s\n' "${lines[@]}"
+            fi
+            reads=$((reads + 1))
+            "$confirm" || break
+            case $status in
+                124 | 137) break ;;
+            esac
+            current="$status ${lines[*]}"
+            if [ "$reads" -gt 1 ] && [ "$current" = "$previous" ]; then
+                break
+            fi
+            [ "$reads" -lt "$CONFIRM_READS" ] || break
+            previous=$current
+        done
+        printf 'refreshed %s %s\n' "$BASHPID" "$status" >&"$EVENTS"
+    } &
+    REFRESH=$!
+    REFRESH_CONFIRMS=$confirm
+}
+
+# A refresh still running is out of date: stop it.
+stop_refresh() {
+    if [ -n "$REFRESH" ]; then
+        kill "$REFRESH" 2> /dev/null
+        wait "$REFRESH" 2> /dev/null
+        REFRESH=''
+    fi
+}
+
+# In the background, wait until a server answers and subscribe to its events.
+# Once the subscription has reported something, queue "subscribed" and then
+# the server's events; queue "lost" once it ends, and start over.
+connect() {
+    {
+        child=''
+        subscriber=''
+        inherited=$!
+        trap 'kill "$child" "$subscriber" 2> /dev/null; [ "$!" = "$inherited" ] || kill "$!" 2> /dev/null; wait; exit 0' TERM
+        attempts=0
+        while :; do
+            while :; do
+                timeout 2 pactl info > /dev/null 2>&1 < /dev/null &
+                child=$!
+                wait "$child" && break
+                attempts=$((attempts + 1))
+                delay=1
+                [ "$attempts" -lt 40 ] && delay=0.25
+                sleep "$delay" &
+                child=$!
+                wait "$child"
+            done
+            child=''
+            exec {stream}< <(exec pactl subscribe 2> /dev/null < /dev/null)
+            subscriber=$!
+            live=false
+            for (( probe = 0; probe < PROBES; probe++ )); do
+                IFS= read -r -t 0.25 -u "$stream" line
+                result=$?
+                if [ "$result" -eq 0 ]; then
+                    live=true
+                    break
+                fi
+                # Above 128 the read timed out; otherwise the subscription
+                # ended before it reported anything.
+                [ "$result" -gt 128 ] || break
+                timeout 2 pactl info > /dev/null 2>&1 < /dev/null &
+                child=$!
+                wait "$child"
+                child=''
+            done
+            if "$live"; then
+                attempts=0
+                printf 'subscribed\n%s\n' "$line"
+                while IFS= read -r -u "$stream" line; do
+                    printf '%s\n' "$line"
+                done
+            fi
+            kill "$subscriber" 2> /dev/null
+            wait "$subscriber" 2> /dev/null
+            subscriber=''
+            exec {stream}<&-
+            if "$live"; then
+                printf 'lost\n'
+            else
+                attempts=$((attempts + 1))
+                sleep 0.25 &
+                child=$!
+                wait "$child"
+            fi
+        done
+    } 1>&"$EVENTS" &
+    CONNECTOR=$!
+}
+
+# In the background, queue "defaults" for the default device WirePlumber has
+# selected, first as found and then whenever it selects another, until
+# PipeWire's connection ends. Started anew with each subscription: the
+# metadata goes with WirePlumber.
+watch_defaults() {
+    stop_watching
+    command -v pw-metadata > /dev/null || return
+    {
+        child=''
+        inherited=$!
+        trap 'kill "$child" 2> /dev/null; [ "$!" = "$inherited" ] || kill "$!" 2> /dev/null; wait; exit 0' TERM
+        exec {metadata}< <(exec pw-metadata -m -n default 2> /dev/null < /dev/null)
+        child=$!
+        while IFS= read -r -u "$metadata" line; do
+            [[ "$line" == *"key:'default.audio.$FACILITY'"* ]] && printf 'defaults\n'
+        done
+        wait "$child"
+    } >&"$EVENTS" &
+    WATCHER=$!
+}
+
+stop_watching() {
+    if [ -n "$WATCHER" ]; then
+        kill "$WATCHER" 2> /dev/null
+        wait "$WATCHER" 2> /dev/null
+        WATCHER=''
+    fi
+}
+
+# Stop the helpers and wait until they are gone, so that nothing is left once
+# the block has exited. Each one ends, with its own children, on SIGTERM.
+# A helper signalled before it has set its own trap runs this one: it must
+# not stop the others.
+cleanup() {
+    local pid
+    [ "$BASHPID" = "$MAIN" ] || return
+    stop_refresh
+    stop_watching
+    for pid in "$CONNECTOR" "$CLICKS"; do
+        [ -n "$pid" ] && kill "$pid" 2> /dev/null && wait "$pid" 2> /dev/null
+    done
+}
+
+MAIN=$BASHPID
+CONNECTOR=''
+CLICKS=''
+WATCHER=''
+REFRESH=''
+REFRESH_CONFIRMS=false
+restarts=0
+trap cleanup EXIT
+trap 'exit 0' HUP INT TERM
+
+# One queue for clicks and server events; a FIFO opened read-write, then
+# unlinked, is an anonymous pipe with both ends here.
+QUEUE=$(mktemp -d) || exit 1
+mkfifo "$QUEUE/events" && exec {EVENTS}<> "$QUEUE/events"
+status=$?
+rm -rf "$QUEUE"
+[ "$status" -eq 0 ] || exit 1
+
+exec {INPUT}<&0 < /dev/null
+{
+    while IFS= read -r line; do
+        printf 'click %s\n' "$line"
+    done
+    printf 'eof\n'
+} <&"$INPUT" >&"$EVENTS" &
+CLICKS=$!
+exec {INPUT}<&-
+
+# Deadlines; 0 means unset. Without a server the fallback state is shown after
+# a grace period: a server that is only restarting is usually back by then.
+now
+next_tick=$NOW
+retry=0
+dirty=false
+confirm=false
+if "$FOLLOW_SERVER"; then
+    connect
+    next_refresh=$((NOW + GRACE))
+else
+    next_refresh=$NOW
+fi
+
+while :; do
+    now
+    if (( NOW >= next_tick )); then
+        next_tick=$((NOW + TICK))
+        # Should the connection's helper ever be gone, start it again.
+        if "$FOLLOW_SERVER" && ! kill -0 "$CONNECTOR" 2> /dev/null; then
+            (( next_refresh )) || next_refresh=$((NOW + GRACE))
+            confirm=false
+            connect
+        fi
+    fi
+    if (( retry && NOW >= retry )); then
+        retry=0
+        dirty=true
+    fi
+    if (( next_refresh && NOW >= next_refresh )); then
+        next_refresh=$((NOW + FALLBACK_INTERVAL))
+        dirty=true
+    fi
+    # Read the state once all queued events are taken, one refresh at a time.
+    if "$dirty" && ! read -r -t 0 -u "$EVENTS"; then
+        if [ -n "$REFRESH" ] && [ "$restarts" -lt "$RESTARTS" ]; then
+            stop_refresh
+            restarts=$((restarts + 1))
+        fi
+        if [ -z "$REFRESH" ]; then
+            dirty=false
+            start_refresh "$confirm"
+            continue
+        fi
+    fi
+
+    deadline=$next_tick
+    (( retry && retry < deadline )) && deadline=$retry
+    (( next_refresh && next_refresh < deadline )) && deadline=$next_refresh
+    wait=$((deadline > NOW ? deadline - NOW : 0))
+    printf -v wait '%d.%06d' "$((wait / 1000000))" "$((wait % 1000000))"
+    IFS= read -r -t "$wait" -u "$EVENTS" line || continue
+    now
+    case "$line" in
+        eof)
+            exit 0
+            ;;
+        subscribed)
+            # Whatever was read before is out of date; read the state now,
+            # until two reads agree.
+            stop_refresh
+            watch_defaults
+            next_refresh=0
+            retry=0
+            confirm=true
+            dirty=true
+            ;;
+        refreshed\ *)
+            read -r _ pid status <<< "$line"
+            [ "$pid" = "$REFRESH" ] || continue
+            REFRESH=''
+            restarts=0
+            case $status in
+                124 | 137) retry=$((NOW + RETRY)) ;;
+                *) "$REFRESH_CONFIRMS" && confirm=false ;;
+            esac
+            ;;
+        lost)
+            stop_refresh
+            stop_watching
+            retry=0
+            confirm=false
+            next_refresh=$((NOW + GRACE))
+            ;;
+        click\ *)
+            [[ "${line#click }" =~ ^[0-9]+$ ]] || continue
+            dirty=false
+            click "${line#click }"
+            ;;
+        defaults | *" on $FACILITY #"* | *" on server #"* | *" on card #"*)
+            dirty=true
+            ;;
+    esac
+done

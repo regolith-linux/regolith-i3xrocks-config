@@ -40,6 +40,13 @@ fi
 STEP="${STEP%"$UNIT"}"
 export LC_ALL=C
 
+# Run persistently by i3xrocks (interval=persist), the block follows the sound
+# server instead of exiting; each update and click still runs this script.
+FOLLOW="${BASH_SOURCE[0]%/*}/audio-follow"
+if [ "${BLOCK_INTERVAL:-}" = persist ] && [ -x "$FOLLOW" ]; then
+    exec "$FOLLOW" source "$EXPLICIT_ALSA" "${BASH_SOURCE[0]}" "$@"
+fi
+
 # All readers publish both fields only after checking the command and output.
 # wpctl exposes a linear volume, but no native dB reading.
 read_pipewire() {
