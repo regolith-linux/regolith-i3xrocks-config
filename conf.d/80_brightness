@@ -1,0 +1,7 @@
+# Screen brightness
+#
+# Displays the brightness of the built-in screen, as gnome-settings-daemon
+# serves it, and steps it with the mouse wheel. Hidden without a backlight.
+# The label is the i3xrocks.label.brightness resource.
+[brightness]
+interval=persist
