@@ -169,7 +169,7 @@ Summary:        Indicator to show local weather.
 Requires:       regolith-i3xrocks-config
 Requires:       curl
 Requires:       google-noto-color-emoji-fonts
-Requires:       xdg-utils
+Requires:       (xdg-utils and dbus-tools)
 
 %description -n i3xrocks-weather
 An i3xrocks indicator for showing the local weather.
@@ -220,6 +220,14 @@ Requires:       ilia
 %description -n i3xrocks-app-launcher
 An i3xrocks widget to open app launcher dialog.
 
+%package -n i3xrocks-tailscale
+Summary:        Indicator to show tailscale IP.
+Requires:       regolith-i3xrocks-config
+Recommends:     tailscale
+
+%description -n i3xrocks-tailscale
+An i3xrocks indicator for showing the current tailscale IP.
+
 %package -n i3xrocks-updates
 Summary:        Indicator for available updates
 Requires:       regolith-i3xrocks-config
@@ -249,100 +257,178 @@ make -f fedora/Makefile check
 %make_install -f fedora/Makefile PREFIX=%{_prefix} LIBDIR=%{_libdir} SYSCONFDIR=%{_sysconfdir}
 
 %files
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
 /usr/share/i3xrocks/conf.d/01_setup
 
 %files -n i3xrocks-time
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
+%dir /usr/share/i3xrocks/scripts
 /usr/share/i3xrocks/conf.d/90_time
 /usr/share/i3xrocks/scripts/time
 
 %files -n i3xrocks-disk-capacity
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
+%dir /usr/share/i3xrocks/scripts
 /usr/share/i3xrocks/conf.d/50_disk-capacity
 /usr/share/i3xrocks/scripts/disk-capacity
 
 %files -n i3xrocks-info
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
+%dir /usr/share/i3xrocks/scripts
 /usr/share/i3xrocks/conf.d/20_info
 /usr/share/i3xrocks/scripts/info
 
 %files -n i3xrocks-net-traffic
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
+%dir /usr/share/i3xrocks/scripts
 /usr/share/i3xrocks/conf.d/30_net-traffic
 /usr/share/i3xrocks/scripts/net-traffic
 
 %files -n i3xrocks-memory
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
+%dir /usr/share/i3xrocks/scripts
 /usr/share/i3xrocks/conf.d/50_memory
 /usr/share/i3xrocks/scripts/memory
 
 %files -n i3xrocks-cpu-usage
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
+%dir /usr/share/i3xrocks/scripts
 /usr/share/i3xrocks/conf.d/40_cpu-usage
 /usr/share/i3xrocks/scripts/cpu-usage
 
 %files -n i3xrocks-focused-window-name
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
+%dir /usr/share/i3xrocks/scripts
 /usr/share/i3xrocks/conf.d/10_focused-window-name
 /usr/share/i3xrocks/scripts/focused-window-name
 
 %files -n i3xrocks-battery
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
+%dir /usr/share/i3xrocks/scripts
 /usr/share/i3xrocks/conf.d/80_battery
 /usr/share/i3xrocks/scripts/battery
 
 %files -n i3xrocks-keyboard-layout
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
+%dir /usr/share/i3xrocks/scripts
 /usr/share/i3xrocks/conf.d/20_keyboard-layout
 /usr/share/i3xrocks/scripts/keyboard-layout
 
 %files -n i3xrocks-key-indicator
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
+%dir /usr/share/i3xrocks/scripts
 /usr/share/i3xrocks/conf.d/20_key-indicator
 /usr/share/i3xrocks/scripts/key-indicator
 
 %files -n i3xrocks-media-player
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
+%dir /usr/share/i3xrocks/scripts
 /usr/share/i3xrocks/conf.d/30_media-player
 /usr/share/i3xrocks/scripts/media-player
 
 %files -n i3xrocks-nm-vpn
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
+%dir /usr/share/i3xrocks/scripts
 /usr/share/i3xrocks/conf.d/40_nm-vpn
 /usr/share/i3xrocks/scripts/nm-vpn
 
 %files -n i3xrocks-openvpn
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
+%dir /usr/share/i3xrocks/scripts
 /usr/share/i3xrocks/conf.d/40_openvpn
 /usr/share/i3xrocks/scripts/openvpn
 
 %files -n i3xrocks-temp
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
+%dir /usr/share/i3xrocks/scripts
 /usr/share/i3xrocks/conf.d/40_temp
 /usr/share/i3xrocks/scripts/temp
 
 %files -n i3xrocks-volume
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
+%dir /usr/share/i3xrocks/scripts
 /usr/share/i3xrocks/conf.d/80_volume
 /usr/share/i3xrocks/scripts/volume
 
 %files -n i3xrocks-microphone
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
+%dir /usr/share/i3xrocks/scripts
 /usr/share/i3xrocks/conf.d/80_microphone
 /usr/share/i3xrocks/scripts/microphone
 
 %files -n i3xrocks-weather
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
+%dir /usr/share/i3xrocks/scripts
 /usr/share/i3xrocks/conf.d/20_weather
 /usr/share/i3xrocks/scripts/weather
 
 %files -n i3xrocks-wifi
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
+%dir /usr/share/i3xrocks/scripts
 /usr/share/i3xrocks/conf.d/30_wifi
 /usr/share/i3xrocks/scripts/wifi
 
 %files -n i3xrocks-bluetooth
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
+%dir /usr/share/i3xrocks/scripts
 /usr/share/i3xrocks/conf.d/30_bluetooth
 /usr/share/i3xrocks/scripts/bluetooth
 
 %files -n i3xrocks-next-workspace
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
+%dir /usr/share/i3xrocks/scripts
 /usr/share/i3xrocks/conf.d/20_next-workspace
 /usr/share/i3xrocks/scripts/next-workspace-widget
 
 %files -n i3xrocks-rofication
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
+%dir /usr/share/i3xrocks/scripts
 /usr/share/i3xrocks/conf.d/80_rofication
 /usr/share/i3xrocks/scripts/rofication
 
 %files -n i3xrocks-app-launcher
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
+%dir /usr/share/i3xrocks/scripts
 /usr/share/i3xrocks/conf.d/20_app-launcher
 /usr/share/i3xrocks/scripts/app-launcher
 
+%files -n i3xrocks-tailscale
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
+%dir /usr/share/i3xrocks/scripts
+/usr/share/i3xrocks/conf.d/40_tailscale
+/usr/share/i3xrocks/scripts/tailscale
+
 %files -n i3xrocks-updates
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
+%dir /usr/share/i3xrocks/scripts
 /usr/share/i3xrocks/conf.d/80_updates
 /usr/share/i3xrocks/scripts/updates
 
 %changelog
-* Thu Dec 03 2026 Joseph Moon <joemoonmeta@meta.com> - 6.0.1-1
+* Sat Dec 05 2026 Joseph Moon <joemoonmeta@meta.com> - 6.0.1-1
 - Initial Fedora packaging generated from debian/ (Regolith Fedora POC)
