@@ -1,0 +1,116 @@
+#!/bin/bash
+# Brightness blocklet for Regolith
+#
+# Shows the screen brightness that gnome-settings-daemon's power plugin serves
+# (org.gnome.SettingsDaemon.Power.Screen), the one the brightness keys step,
+# and steps it with the mouse wheel: up for brighter, down for dimmer. The
+# block is hidden while there is no backlight (the plugin then serves no
+# Screen interface) or no power plugin.
+#
+# Run as a persistent block (interval=persist), it follows the brightness as
+# the power plugin reports changes, and as the plugin comes and goes. i3xrocks
+# writes the button of each click to its standard input; the block ends when
+# that input ends. Run as an interval block, it prints the brightness once,
+# after stepping it for a wheel click.
+
+DEST=org.gnome.SettingsDaemon.Power
+OBJECT=/org/gnome/SettingsDaemon/Power
+SCREEN=org.gnome.SettingsDaemon.Power.Screen
+
+LABEL_ICON=${label_icon:-$(xrescat i3xrocks.label.brightness ☀)}
+LABEL_COLOR=${label_color:-$(xrescat i3xrocks.label.color "#7B8394")}
+VALUE_COLOR=${color:-$(xrescat i3xrocks.value.color "#D8DEE9")}
+VALUE_FONT=${font:-$(xrescat i3xrocks.value.font "JetBrains Mono Medium 13")}
+
+# The brightness in percent, or nothing without a backlight or a power plugin.
+# A call is given up after two seconds, so a stuck daemon cannot hold the bar.
+brightness() {
+    local reply
+    reply=$(timeout 2 gdbus call --session --dest "$DEST" --object-path "$OBJECT" \
+        --method org.freedesktop.DBus.Properties.Get "$SCREEN" Brightness 2> /dev/null) || return 0
+    if [[ "$reply" =~ ^\(\<(-?[0-9]+)\>,\)$ ]] && [ "${BASH_REMATCH[1]}" -ge 0 ]; then
+        echo "${BASH_REMATCH[1]}"
+    fi
+}
+
+# The block's line; an empty line hides the block
+block_line() {
+    local value
+    value=$(brightness)
+    if [ -n "$value" ]; then
+        echo "<span color=\"${LABEL_COLOR}\" font_desc=\"${VALUE_FONT}\">${LABEL_ICON}</span><span color=\"${VALUE_COLOR}\" font_desc=\"${VALUE_FONT}\"> ${value}%</span>"
+    else
+        echo ""
+    fi
+}
+
+# A wheel click steps the brightness as the brightness keys do
+click() {
+    case "$1" in
+        4) timeout 2 gdbus call --session --dest "$DEST" --object-path "$OBJECT" --method "$SCREEN.StepUp" > /dev/null 2>&1 ;;
+        5) timeout 2 gdbus call --session --dest "$DEST" --object-path "$OBJECT" --method "$SCREEN.StepDown" > /dev/null 2>&1 ;;
+    esac
+}
+
+LAST=
+show_if_changed() {
+    local line
+    line=$(block_line)
+    if [ "$line" != "$LAST" ] || [ -z "${SHOWN:-}" ]; then
+        echo "$line"
+        LAST=$line
+        SHOWN=1
+    fi
+}
+
+stop() {
+    kill "$CLICKS" "$MONITOR" 2> /dev/null
+    exit 0
+}
+
+persist() {
+    CLICKS='' MONITOR=''
+    trap stop TERM INT HUP
+    # Descriptors inherited from the bar belong to other blocks: holding them
+    # would keep those blocks from noticing that the bar has gone.
+    local fd
+    for fd in /proc/self/fd/*; do
+        fd=${fd##*/}
+        if [[ "$fd" =~ ^[0-9]+$ ]] && [ "$fd" -gt 2 ] && [ "$fd" -lt 255 ]; then
+            exec {fd}>&-
+        fi
+    done
+    # Clicks are handled on their own, so that a slow step does not hold up the
+    # display; the power plugin reports the new brightness to the monitor below.
+    # The end of the input (the bar has gone) ends the block.
+    exec {input}<&0
+    {
+        while IFS= read -r pressed; do
+            click "$pressed"
+        done
+        kill -TERM $$
+    } <&"$input" &
+    CLICKS=$!
+    exec {input}<&-
+
+    while :; do
+        show_if_changed
+        # Prints a line for each signal of the power plugin's object, and when
+        # the plugin's name gains or loses its owner
+        coproc MONITOR_PROC { exec gdbus monitor --session --dest "$DEST" --object-path "$OBJECT" 2> /dev/null; }
+        MONITOR=$MONITOR_PROC_PID
+        while IFS= read -r _ <&"${MONITOR_PROC[0]}"; do
+            show_if_changed
+        done
+        wait "$MONITOR"
+        # No session bus, or gdbus ended: look again in a second
+        sleep 1
+    done
+}
+
+if [ "${BLOCK_INTERVAL:-}" = persist ]; then
+    persist
+else
+    click "${button:-${BLOCK_BUTTON:-}}"
+    block_line
+fi
