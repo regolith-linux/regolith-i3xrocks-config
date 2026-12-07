@@ -231,6 +231,7 @@ An i3xrocks indicator for showing the current tailscale IP.
 %package -n i3xrocks-updates
 Summary:        Indicator for available updates
 Requires:       regolith-i3xrocks-config
+Requires:       dnf5-command(needs-restarting)
 Conflicts:      fonts-nerd-font-bitstreamverasansmono < 3.5.1
 Conflicts:      fonts-nerd-font-cousine < 3.5.1
 Conflicts:      fonts-nerd-font-dejavusansmono < 3.5.1
@@ -430,5 +431,5 @@ make -f fedora/Makefile check
 /usr/share/i3xrocks/scripts/updates
 
 %changelog
-* Sat Dec 05 2026 Joseph Moon <joemoonmeta@meta.com> - 6.0.1-1
+* Mon Dec 07 2026 Joseph Moon <joemoonmeta@meta.com> - 6.0.1-1
 - Initial Fedora packaging generated from debian/ (Regolith Fedora POC)
