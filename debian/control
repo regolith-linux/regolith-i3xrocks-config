@@ -96,6 +96,16 @@ Depends: ${misc:Depends},
 Description: Indicator to show battery status.
  An i3xrocks indicator to show the current battery status.
 
+Package: i3xrocks-brightness
+Architecture: any
+Depends: ${misc:Depends},
+    regolith-i3xrocks-config,
+    libglib2.0-bin
+Recommends: gnome-settings-daemon
+Description: Indicator to show and set the screen brightness.
+ An i3xrocks indicator to show the brightness of the built-in screen
+ and step it with the mouse wheel.
+
 Package: i3xrocks-keyboard-layout
 Architecture: any
 Depends: ${misc:Depends},
