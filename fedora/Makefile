@@ -97,6 +97,14 @@ install-i3xrocks-battery:
 	$(CP) conf.d/80_battery "$(DESTDIR)/usr/share/i3xrocks/conf.d/"
 	@$(MAKE) -f fedora/Makefile post-install
 
+.PHONY: install-i3xrocks-brightness
+install-i3xrocks-brightness:
+	$(INSTALL) -d "$(DESTDIR)/usr/share/i3xrocks/scripts"
+	$(CP) scripts/brightness "$(DESTDIR)/usr/share/i3xrocks/scripts/"
+	$(INSTALL) -d "$(DESTDIR)/usr/share/i3xrocks/conf.d"
+	$(CP) conf.d/80_brightness "$(DESTDIR)/usr/share/i3xrocks/conf.d/"
+	@$(MAKE) -f fedora/Makefile post-install
+
 .PHONY: install-i3xrocks-keyboard-layout
 install-i3xrocks-keyboard-layout:
 	$(INSTALL) -d "$(DESTDIR)/usr/share/i3xrocks/scripts"
@@ -226,7 +234,7 @@ install-i3xrocks-updates:
 	@$(MAKE) -f fedora/Makefile post-install
 
 .PHONY: install post-install
-install: install-regolith-i3xrocks-config install-i3xrocks-time install-i3xrocks-disk-capacity install-i3xrocks-info install-i3xrocks-net-traffic install-i3xrocks-memory install-i3xrocks-cpu-usage install-i3xrocks-focused-window-name install-i3xrocks-battery install-i3xrocks-keyboard-layout install-i3xrocks-key-indicator install-i3xrocks-media-player install-i3xrocks-nm-vpn install-i3xrocks-openvpn install-i3xrocks-temp install-i3xrocks-volume install-i3xrocks-microphone install-i3xrocks-weather install-i3xrocks-wifi install-i3xrocks-bluetooth install-i3xrocks-next-workspace install-i3xrocks-rofication install-i3xrocks-app-launcher install-i3xrocks-tailscale install-i3xrocks-updates
+install: install-regolith-i3xrocks-config install-i3xrocks-time install-i3xrocks-disk-capacity install-i3xrocks-info install-i3xrocks-net-traffic install-i3xrocks-memory install-i3xrocks-cpu-usage install-i3xrocks-focused-window-name install-i3xrocks-battery install-i3xrocks-brightness install-i3xrocks-keyboard-layout install-i3xrocks-key-indicator install-i3xrocks-media-player install-i3xrocks-nm-vpn install-i3xrocks-openvpn install-i3xrocks-temp install-i3xrocks-volume install-i3xrocks-microphone install-i3xrocks-weather install-i3xrocks-wifi install-i3xrocks-bluetooth install-i3xrocks-next-workspace install-i3xrocks-rofication install-i3xrocks-app-launcher install-i3xrocks-tailscale install-i3xrocks-updates
 
 post-install:
 	@if [ -z "$(DESTDIR)" ]; then \

@@ -99,6 +99,16 @@ Requires:       upower
 %description -n i3xrocks-battery
 An i3xrocks indicator to show the current battery status.
 
+%package -n i3xrocks-brightness
+Summary:        Indicator to show and set the screen brightness.
+Requires:       regolith-i3xrocks-config
+Requires:       glib2
+Recommends:     gnome-settings-daemon
+
+%description -n i3xrocks-brightness
+An i3xrocks indicator to show the brightness of the built-in screen
+and step it with the mouse wheel.
+
 %package -n i3xrocks-keyboard-layout
 Summary:        Indicator to show keyboard layout.
 Requires:       regolith-i3xrocks-config
@@ -318,6 +328,13 @@ make -f fedora/Makefile check
 /usr/share/i3xrocks/conf.d/80_battery
 /usr/share/i3xrocks/scripts/battery
 
+%files -n i3xrocks-brightness
+%dir /usr/share/i3xrocks
+%dir /usr/share/i3xrocks/conf.d
+%dir /usr/share/i3xrocks/scripts
+/usr/share/i3xrocks/conf.d/80_brightness
+/usr/share/i3xrocks/scripts/brightness
+
 %files -n i3xrocks-keyboard-layout
 %dir /usr/share/i3xrocks
 %dir /usr/share/i3xrocks/conf.d
@@ -431,5 +448,5 @@ make -f fedora/Makefile check
 /usr/share/i3xrocks/scripts/updates
 
 %changelog
-* Mon Dec 07 2026 Joseph Moon <joemoonmeta@meta.com> - 6.0.1-1
+* Wed Dec 16 2026 Joseph Moon <joemoonmeta@meta.com> - 6.0.1-1
 - Initial Fedora packaging generated from debian/ (Regolith Fedora POC)
