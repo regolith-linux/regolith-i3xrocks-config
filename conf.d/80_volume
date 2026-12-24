@@ -1,5 +1,10 @@
 # volume
 #
 # Display Volume
+#
+# The block follows the sound server as it changes. With an explicit ALSA
+# mixer, or while no sound server answers, it is refreshed every
+# fallback_interval seconds instead.
 [volume]
-interval=5
+interval=persist
+fallback_interval=5
