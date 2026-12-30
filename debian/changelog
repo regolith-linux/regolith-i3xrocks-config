@@ -1,3 +1,20 @@
+regolith-i3xrocks-config (6.1.0) focal; urgency=medium
+
+  [ Carlos Fernandez Sanz ]
+  * fix(keyboard-layout): show the active input source on Debian and Fedora (#187)
+  * fix(updates): count dnf updates where there is no apt-get (#189)
+  * fix(updates): show Reboot Required from dnf where there is no apt-get (#191)
+  * fix(tests): don't let head end the nm-vpn test with SIGPIPE (#190)
+  * feat(brightness): show the screen brightness and step it with the wheel (#193)
+
+  [ Joseph Moon ]
+  * Add Fedora packaging (RPM spec and COPR build) (#192)
+
+  [ rego-port-bot ]
+  * fedora: build with Packit (PR checks, unstable on push, testing on release)
+
+ -- Regolith Linux <regolith.linux@gmail.com>  Wed, 30 Dec 2026 08:39:41 -0800
+
 regolith-i3xrocks-config (6.0.1) focal; urgency=medium
 
   [ Carlos Fernandez Sanz ]
